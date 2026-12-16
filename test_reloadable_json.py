@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from watchdog.events import FileCreatedEvent, FileModifiedEvent, FileMovedEvent
 
-import reloadable_json as reloadable_json_module
+import reloadable_file as reloadable_file_module
 from reloadable_json import JsonObserver
 
 
@@ -33,7 +33,7 @@ class TestJsonObserver:
         fake_observer = _FakePollingObserver()
 
         monkeypatch.setattr(
-            reloadable_json_module,
+            reloadable_file_module,
             "PollingObserver",
             lambda: fake_observer,
         )
