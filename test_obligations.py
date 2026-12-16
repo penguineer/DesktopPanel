@@ -60,7 +60,7 @@ def test_leap_year():
 
 def test_duration_cap_is_backward_compatible():
     duration = 45 * 86400000
-    assert humanize_duration_millis(duration, max_unit="w") == "6w 3d"
+    assert humanize_duration_millis(duration, max_unit="w") == "6w 3d"\n    assert humanize_duration_millis(86400000, max_unit="w", trim_trailing_zeros=True) == "1d"\n    assert humanize_duration_millis(86400000, max_unit="w") == "1d 0h"
     assert humanize_duration_millis(duration) != humanize_duration_millis(duration, max_unit="w")
     with pytest.raises(ValueError):
         humanize_duration_millis(duration, max_unit="centuries")

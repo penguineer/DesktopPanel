@@ -43,11 +43,11 @@ def parse_iso8601_duration(value) -> float:
     return duration.total_seconds()
 
 
-def humanize_duration_millis(millis, elements=2, max_unit=None):
+def humanize_duration_millis(millis, elements=2, max_unit=None, trim_trailing_zeros=False):
     """Format a duration with compact units, optionally capping the largest unit.
 
     max_unit is one of s, m, h, d, w, mo or yr.  The default preserves
-    existing callers' output, while a capped duration never uses larger units.
+    existing callers' output, while a capped duration never uses larger units.\n    trim_trailing_zeros suppresses redundant units such as 0h after 1d.
     """
     if max_unit is not None and max_unit not in (unit[0] for unit in NAMES):
         raise ValueError(f"Unknown duration unit: {max_unit!r}")
@@ -66,10 +66,11 @@ def humanize_duration_millis(millis, elements=2, max_unit=None):
         (i for i, item in enumerate(partitions) if item[0] != 0),
         len(partitions) - 1,
     )
-    return " ".join(
-        "%d%s" % (item[0], item[1])
-        for item in partitions[idx:idx + elements]
-    )
+    selected = partitions[idx:idx + elements]
+    if trim_trailing_zeros:
+        while len(selected) > 1 and selected[-1][0] == 0:
+            selected.pop()
+    return " ".join("%d%s" % (value, name) for value, name in selected)
 
 
 class HumanizedDurationLabel(Label):

@@ -54,7 +54,7 @@ def relative_deadline(deadline, today):
     days = (deadline - today).days
     if days == 0:
         return "today"
-    text = humanize_duration_millis(abs(days) * _DAY_MILLIS, max_unit="w")
+    text = humanize_duration_millis(abs(days) * _DAY_MILLIS, max_unit="w", trim_trailing_zeros=True)
     return f"in {text}" if days > 0 else f"since {text}"
 
 
