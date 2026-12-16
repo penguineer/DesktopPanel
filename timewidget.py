@@ -6,6 +6,8 @@ from kivy.uix.label import Label
 
 import dateutil.parser
 import datetime
+from datetime import date
+from dateutil.relativedelta import relativedelta
 import isodate
 
 INTERVALS = [1, 60,
@@ -43,36 +45,61 @@ def parse_iso8601_duration(value) -> float:
     return duration.total_seconds()
 
 
-def humanize_duration_millis(millis, elements=2, max_unit=None, trim_trailing_zeros=False):
-    """Format a duration with compact units, optionally capping the largest unit.
+def humanize_duration_millis(millis, elements=2, max_unit=None, trim_trailing_zeros=False,
+                             *, min_unit=None, reference_date=None):
+    """Format milliseconds using up to `elements` compact units.
 
-    max_unit is one of s, m, h, d, w, mo or yr.  The default preserves
-    existing callers' output, while a capped duration never uses larger units.
-    trim_trailing_zeros suppresses redundant units such as 0h after 1d.
+    min_unit drops finer units, while max_unit caps coarse units. Without
+    reference_date, preserve the historical fixed month/year conventions.
+    With a reference date, use calendar months and years for whole-day
+    durations, since their length cannot be inferred from milliseconds alone.
     """
-    if max_unit is not None and max_unit not in (unit[0] for unit in NAMES):
-        raise ValueError(f"Unknown duration unit: {max_unit!r}")
+    labels = [unit[0] for unit in NAMES]
+    for unit in (min_unit, max_unit):
+        if unit is not None and unit not in labels:
+            raise ValueError(f"Unknown duration unit: {unit!r}")
+    if min_unit and max_unit and labels.index(min_unit) > labels.index(max_unit):
+        raise ValueError("min_unit cannot be larger than max_unit")
+    if reference_date is not None and max_unit is not None:
+        raise ValueError("max_unit is not supported with calendar-aware durations")
 
-    amount = int(millis / 1000)
-    partitions = []
-    highest = (len(NAMES) - 1 if max_unit is None else
-               next(i for i, unit in enumerate(NAMES) if unit[0] == max_unit))
-    for i in range(highest, -1, -1):
-        value = amount // INTERVALS[i]
-        name = NAMES[i][1] if value == 0 else NAMES[i][1 % value]
-        partitions.append((value, name))
-        amount -= value * INTERVALS[i]
+    lowest = labels.index(min_unit) if min_unit else 0
+    highest = labels.index(max_unit) if max_unit else len(NAMES) - 1
 
-    idx = next(
-        (i for i, item in enumerate(partitions) if item[0] != 0),
-        len(partitions) - 1,
-    )
-    selected = partitions[idx:idx + elements]
-    if trim_trailing_zeros:
-        while len(selected) > 1 and selected[-1][0] == 0:
-            selected.pop()
+    if reference_date is not None:
+        if not isinstance(reference_date, date) or isinstance(reference_date, datetime.datetime):
+            raise TypeError("reference_date must be a date")
+        if millis < 0 or millis % (24 * 60 * 60 * 1000):
+            raise ValueError("calendar-aware durations must be nonnegative whole days")
+        end = reference_date + datetime.timedelta(days=int(millis // (24 * 60 * 60 * 1000)))
+        delta = relativedelta(end, reference_date)
+        weeks, days = divmod(delta.days, 7)
+        values = {"yr": delta.years, "mo": delta.months, "w": weeks, "d": days}
+        names = {"yr": "y", "mo": "mo"}
+        partitions = [(values.get(unit, 0), names.get(unit, unit))
+                      for unit in reversed(labels[lowest:highest + 1])]
+        # Skipping empty units also avoids hiding days behind zero weeks.
+        selected = [(value, name) for value, name in partitions if value][:elements]
+        if not selected:
+            selected = [(0, labels[lowest])]
+    else:
+        amount = int(millis / 1000)
+        partitions = []
+        for i in range(highest, lowest - 1, -1):
+            value = amount // INTERVALS[i]
+            name = NAMES[i][1] if value == 0 else NAMES[i][1 % value]
+            partitions.append((value, name))
+            amount -= value * INTERVALS[i]
+
+        idx = next(
+            (i for i, item in enumerate(partitions) if item[0] != 0),
+            len(partitions) - 1,
+        )
+        selected = partitions[idx:idx + elements]
+        if trim_trailing_zeros:
+            while len(selected) > 1 and selected[-1][0] == 0:
+                selected.pop()
     return " ".join("%d%s" % (value, name) for value, name in selected)
-
 
 class HumanizedDurationLabel(Label):
     """ Show a label with N consecutive duration parts, such as `1h 5m` """

@@ -15,7 +15,6 @@ from timewidget import humanize_duration_millis
 
 
 _DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
-_DAY_MILLIS = 24 * 60 * 60 * 1000
 _COLOR_WHITE = [1, 1, 1, 1]
 _COLOR_OVERDUE = [0.87, 0.65, 0.65, 1]
 
@@ -51,13 +50,14 @@ def parse_obligations(stream):
 
 
 def relative_deadline(deadline, today):
-    days = (deadline - today).days
-    if days == 0:
+    """Show up to two calendar-aware units, no smaller than a day."""
+    if deadline == today:
         return "today"
-    max_unit = "mo" if abs(days) >= 28 else "w"
-    text = humanize_duration_millis(abs(days) * _DAY_MILLIS, max_unit=max_unit, trim_trailing_zeros=True)
-    return f"in {text}" if days > 0 else f"since {text}"
 
+    start, end = sorted((today, deadline))
+    millis = (end - start).days * 24 * 60 * 60 * 1000
+    text = humanize_duration_millis(millis, min_unit="d", reference_date=start)
+    return f"in {text}" if deadline > today else f"since {text}"
 
 Builder.load_string("""
 <ObligationEntry>:
