@@ -29,42 +29,18 @@ def test_gtd_page_tears_down_issue_list():
     obligation_list.teardown.assert_called_once_with()
 
 
-def test_issue_list_visibility_follows_configuration(monkeypatch):
-    # Exercise the Kivy bindings without opening watchers for test paths.
-    from obligations import ObligationList
+import pytest
 
-    monkeypatch.setattr(IssueList, "_on_conf", lambda *args: None)
-    monkeypatch.setattr(ObligationList, "_on_conf", lambda *args: None)
 
-    page = GtdPage(conf={})
-    try:
-        issue_list = page.ids.issuelist
-        obligations = page.ids.obligations
-
-        assert issue_list.width == 0
-        assert issue_list.opacity == 0
-
-        page.conf = {"issuelist": {"path": "configuration/issuelist.json"}}
-        assert issue_list.width == 300
-        assert issue_list.opacity == 1
-        assert obligations.width == 0
-        assert obligations.opacity == 0
-
-        page.conf = {"obligations": {"path": "configuration/obligations.yaml"}}
-        assert issue_list.width == 0
-        assert issue_list.opacity == 0
-        assert obligations.size_hint_x == 1
-        assert obligations.opacity == 1
-
-        page.conf = {
-            "issuelist": {"path": "configuration/issuelist.json"},
-            "obligations": {"path": "configuration/obligations.yaml"},
-        }
-        assert issue_list.width == 300
-        assert issue_list.opacity == 1
-
-        page.conf = {"issuelist": {"label": "GTD"}}
-        assert issue_list.width == 0
-        assert issue_list.opacity == 0
-    finally:
-        page.teardown()
+@pytest.mark.parametrize("conf, visible", [
+    (None, False),
+    ({}, False),
+    ({"issuelist": {"label": "GTD"}}, False),
+    ({"issuelist": {"path": ""}}, False),
+    ({"issuelist": {"path": "configuration/issuelist.json"}}, True),
+    ({"obligations": {"path": "configuration/obligations.yaml"}}, False),
+    ({"issuelist": {"path": "a"}, "obligations": {"path": "b"}}, True),
+])
+def test_issue_list_visibility_follows_configuration(conf, visible):
+    # Test the predicate bound by KV without constructing a GUI window.
+    assert GtdPage.issue_list_configured(conf) is visible

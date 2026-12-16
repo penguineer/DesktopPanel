@@ -26,12 +26,17 @@ Builder.load_string("""
             id: issuelist
             conf: root.conf.get("issuelist", {}) if root.conf else {}
             size_hint: None, 1
-            width: 300 if root.conf and root.conf.get('issuelist', {}).get('path') else 0
-            opacity: 1 if root.conf and root.conf.get('issuelist', {}).get('path') else 0
+            width: 300 if root.issue_list_configured(root.conf) else 0
+            opacity: 1 if root.issue_list_configured(root.conf) else 0
 """)
 
 
 class GtdPage(globalcontent.ContentPage):
+    @staticmethod
+    def issue_list_configured(conf):
+        """Show the issue list only when a source path is configured."""
+        return bool(conf and conf.get("issuelist", {}).get("path"))
+
     def on_kv_post(self, _base_widget):
         self.ids.obligations.bind(error=self._on_obligations_error)
         self._on_obligations_error(self.ids.obligations, self.ids.obligations.error)
