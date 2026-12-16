@@ -614,19 +614,19 @@ Builder.load_string("""
         canvas.after:
             #:set border_spacing 10
             Color:
-                rgba: self.border_color
+                rgba: root.border_color
 
             # Vert divider line
             Line:
-                points: [self.tab_width+2, border_spacing, self.tab_width+2, self.height-border_spacing]
+                points: [root.tab_width+2, border_spacing, root.tab_width+2, root.height-border_spacing]
                 width: 1
                 cap: 'none'
                 
             # Horiz divider line
             Line:
                 points: 
-                    self.tab_width+2+border_spacing, self.height - self.status_height - 2, \
-                    self.width-border_spacing, self.height - self.status_height - 2
+                    root.tab_width+2+border_spacing, root.height - root.status_height - 2, \
+                    root.width-border_spacing, root.height - root.status_height - 2
                 width: 1
                 cap: 'none'
 
