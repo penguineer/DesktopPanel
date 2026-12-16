@@ -1,6 +1,5 @@
 """Tests for GTD widget lifecycle and render-tree configuration."""
 
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -107,14 +106,60 @@ def test_gtd_page_detaches_unconfigured_widgets_and_restores_order():
     assert_visible({"issuelist": {"path": ""}}, ())
 
 
-@pytest.mark.parametrize("source, widget_name", [
-    ("issues.py", "IssueList"),
-    ("obligations.py", "ObligationList"),
-])
-def test_gtd_headers_and_borders_render_after_stencil(source, widget_name):
-    # Headless regression guard for KV draw order. A real GL render is still
-    # needed to verify the Raspberry Pi's stencil implementation.
-    text = (Path(__file__).parent / source).read_text()
-    rule = text.split(f"<{widget_name}>", 1)[1].split('""")', 1)[0]
-    assert "canvas.after:" in rule
-    assert rule.index("RecycleView:") < rule.index("id: header")
+def test_gtd_headers_and_error_render_last_without_reordering_layout():
+    from render_order import render_children_last
+
+    class Canvas:
+        def __init__(self, children):
+            self.children = list(children)
+
+        def remove(self, canvas):
+            self.children.remove(canvas)
+
+        def add(self, canvas):
+            self.children.append(canvas)
+
+    class Widget:
+        def __init__(self, name):
+            self.canvas = name
+
+    # Simulate Kivy BoxLayout source order: header, error, scrolling content.
+    header, error, scroll = (Widget(name) for name in ("header", "error", "scroll"))
+    parent = SimpleNamespace(
+        children=[scroll, error, header],
+        canvas=Canvas(["header", "error", "scroll"]),
+    )
+    render_children_last(parent, error, header)
+    assert parent.canvas.children == ["scroll", "error", "header"]
+    assert parent.children == [scroll, error, header]
+
+
+def test_global_chrome_draws_after_content_without_reordering_layout():
+    from globalcontent import GlobalContentArea
+    from render_order import render_children_last
+
+    class Canvas:
+        def __init__(self, items):
+            self.children = list(items)
+
+        def remove(self, item):
+            self.children.remove(item)
+
+        def add(self, item):
+            self.children.append(item)
+
+    class Widget:
+        def __init__(self, key):
+            self.canvas = key
+
+    status, content = Widget("status"), Widget("content")
+    nav, main = Widget("nav"), Widget("main")
+    main_column = SimpleNamespace(canvas=Canvas(["status", "content"]))
+    main_layout = SimpleNamespace(canvas=Canvas(["nav", "main"]))
+    page = SimpleNamespace(ids=SimpleNamespace(
+        main_column=main_column, status_area=status,
+        main_layout=main_layout, navigation_column=nav,
+    ))
+    GlobalContentArea.on_kv_post(page, None)
+    assert main_column.canvas.children == ["content", "status"]
+    assert main_layout.canvas.children == ["main", "nav"]

@@ -16,6 +16,7 @@ from kivy.animation import Animation
 from kivy.graphics import Color, Rectangle, RoundedRectangle, Line, InstructionGroup
 
 from timewidget import parse_iso8601_duration
+from render_order import render_children_last
 
 
 def _parse_nav_ttl(value) -> float:
@@ -624,10 +625,12 @@ Builder.load_string("""
             cap: 'none'
 
     BoxLayout:
+        id: main_layout
         orientation: 'horizontal'
         spacing: 5
 
         BoxLayout:
+            id: navigation_column
             orientation: 'vertical'
             size_hint_x: None
             width: root.tab_width - 1
@@ -643,6 +646,7 @@ Builder.load_string("""
                 orientation: 'lr-bt'
             
         BoxLayout: 
+            id: main_column
             orientation: 'vertical'
             spacing: 5
 
@@ -749,6 +753,13 @@ class GlobalContentArea(AnchorLayout):
     :attr:`status_height` is a :class:`~kivy.properties.NumericProperty` and
     defaults to 100.
     '''
+
+    def on_kv_post(self, _base_widget):
+        # The content panel can contain StencilViews. Draw the status bar and
+        # navigation after it, without rearranging the BoxLayouts (which would
+        # change screen positions and touch handling).
+        render_children_last(self.ids.main_column, self.ids.status_area)
+        render_children_last(self.ids.main_layout, self.ids.navigation_column)
 
     def __init__(self, **kwargs):
         self._pages = []

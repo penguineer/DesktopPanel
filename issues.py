@@ -7,6 +7,7 @@ from kivy.properties import StringProperty, ListProperty, ColorProperty, DictPro
 from kivy.uix.boxlayout import BoxLayout
 
 from reloadable_json import JsonObserver
+from render_order import render_children_last
 
 Builder.load_string("""
 <IssueEntry>
@@ -47,37 +48,35 @@ Builder.load_string("""
     padding: 4
     spacing: 4
 
-    # Borders must render after the RecycleView's stencil instructions.
     canvas.after:
         Color:
             rgba: root.border_color
         Line:
-            rounded_rectangle: root.x + 2, root.y + 2, root.width - 4, root.height - 4, 5, 100
+            rounded_rectangle: self.pos[0]+2, self.pos[1]+2, self.size[0]-4, self.size[1]-4, 5, 100
         Line:
-            points: root.x + 6, root.top - 28, root.right - 6, root.top - 28
+            points: 
+                root.pos[0] + 6, \\ 
+                root.pos[1] + root.size[1] - 24 - 4, \\ 
+                root.pos[0] + root.size[0] - 6, \\ 
+                root.pos[1] + root.size[1] - 24 - 4 
 
-    FloatLayout:
-        # Draw scrolling content first, then the header label.
-        RecycleView:
-            id: rv
-            data: root.entries
-            viewclass: 'IssueEntry'
-            size_hint: 1, None
-            height: max(0, self.parent.height - 28)
-            pos: self.parent.pos
+    Label:
+        id: header
+        text: root.conf.get('label', 'GTD') if root.conf else "GTD"
+        size_hint: 1, None
+        size: 0, 24
+        color: root.header_color
+        bold: True
 
-            RecycleBoxLayout:
-                orientation: 'vertical'
-                default_size: 0, 20
+    RecycleView:    
+        id: rv
+        data: root.entries
+        viewclass: 'IssueEntry'
+        size_hint: 1, 1
 
-        Label:
-            id: header
-            text: root.conf.get('label', 'GTD') if root.conf else "GTD"
-            size_hint: 1, None
-            height: 24
-            pos_hint: {'top': 1}
-            color: root.header_color
-            bold: True
+        RecycleBoxLayout:
+            orientation: 'vertical'
+            default_size: 0, 20
 """)
 
 
@@ -101,6 +100,9 @@ class IssueList(BoxLayout):
     header_color = ColorProperty([249 / 256, 176 / 256, 0 / 256, 1])
 
     issue_list_path = StringProperty(None)
+
+    def on_kv_post(self, _base_widget):
+        render_children_last(self, self.ids.header)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
