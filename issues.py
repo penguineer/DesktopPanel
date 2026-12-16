@@ -7,6 +7,7 @@ from kivy.properties import StringProperty, ListProperty, ColorProperty, DictPro
 from kivy.uix.boxlayout import BoxLayout
 
 from reloadable_json import JsonObserver
+from render_order import render_children_last
 
 Builder.load_string("""
 <IssueEntry>
@@ -47,7 +48,7 @@ Builder.load_string("""
     padding: 4
     spacing: 4
 
-    canvas.before:
+    canvas.after:
         Color:
             rgba: root.border_color
         Line:
@@ -60,6 +61,7 @@ Builder.load_string("""
                 root.pos[1] + root.size[1] - 24 - 4 
 
     Label:
+        id: header
         text: root.conf.get('label', 'GTD') if root.conf else "GTD"
         size_hint: 1, None
         size: 0, 24
@@ -98,6 +100,9 @@ class IssueList(BoxLayout):
     header_color = ColorProperty([249 / 256, 176 / 256, 0 / 256, 1])
 
     issue_list_path = StringProperty(None)
+
+    def on_kv_post(self, _base_widget):
+        render_children_last(self, self.ids.header)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)

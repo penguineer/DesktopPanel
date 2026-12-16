@@ -11,6 +11,7 @@ from kivy.uix.boxlayout import BoxLayout
 
 from reloadable_file import FileObserver
 from scrollable_list import ScrollableList  # noqa: F401 - used by KV
+from render_order import render_children_last
 from timewidget import humanize_duration_millis
 
 
@@ -104,7 +105,7 @@ Builder.load_string("""
     padding: [4, 4, 4, 4]
     spacing: 4
 
-    canvas.before:
+    canvas.after:
         Color:
             rgba: root.border_color
         Line:
@@ -114,6 +115,7 @@ Builder.load_string("""
             points: root.x + 6, root.top - 28, root.right - 6, root.top - 28
 
     Label:
+        id: header
         text: 'Obligations'
         color: root.border_color
         bold: True
@@ -121,6 +123,7 @@ Builder.load_string("""
         height: 24
 
     Label:
+        id: error_label
         text: root.error_message
         color: 0.89, 0.02, 0.16, 1
         font_size: 12
@@ -179,6 +182,9 @@ class ObligationList(BoxLayout):
 
     def on_kv_post(self, _base_widget):
         self.ids.scroll_list.bind_scroll_view(self.ids.rv)
+        # Keep the original BoxLayout and scrolling behavior, but render
+        # labels after the StencilView, like the existing dialog workaround.
+        render_children_last(self, self.ids.error_label, self.ids.header)
         self._refresh_entries()
 
     def _on_conf(self, _instance, conf):
