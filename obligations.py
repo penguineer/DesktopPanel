@@ -104,51 +104,59 @@ Builder.load_string("""
     padding: [4, 4, 4, 4]
     spacing: 4
 
-    canvas.before:
+    # Frame geometry is drawn after all stencil push/pop operations.
+    canvas.after:
         Color:
             rgba: root.border_color
         Line:
-            rounded_rectangle: self.x + 2, self.y + 2, self.width - 4, self.height - 4, 5, 100
-
+            rounded_rectangle: root.x + 2, root.y + 2, root.width - 4, root.height - 4, 5, 100
         Line:
             points: root.x + 6, root.top - 28, root.right - 6, root.top - 28
 
-    Label:
-        text: 'Obligations'
-        color: root.border_color
-        bold: True
-        size_hint_y: None
-        height: 24
+    FloatLayout:
+        # Scroll content first; error and header labels must render afterwards.
+        ScrollableList:
+            id: scroll_list
+            size_hint: 1, None
+            height: max(0, self.parent.height - 28)
+            pos: self.parent.pos
+            opacity: 0 if root.error else 1
 
-    Label:
-        text: root.error_message
-        color: 0.89, 0.02, 0.16, 1
-        font_size: 12
-        text_size: self.size
-        halign: 'center'
-        valign: 'center'
-        opacity: 1 if root.error else 0
-        size_hint_y: 1 if root.error else None
-        height: 0 if not root.error else self.parent.height - 32
+            RecycleView:
+                id: rv
+                data: root.entries
+                viewclass: 'ObligationEntry'
+                bar_width: 0
+                do_scroll_y: True
 
-    ScrollableList:
-        id: scroll_list
-        size_hint_y: 0 if root.error else 1
-        opacity: 0 if root.error else 1
+                RecycleBoxLayout:
+                    orientation: 'vertical'
+                    default_size: 0, 43
+                    default_size_hint: 1, None
+                    size_hint_y: None
+                    height: self.minimum_height
 
-        RecycleView:
-            id: rv
-            data: root.entries
-            viewclass: 'ObligationEntry'
-            bar_width: 0
-            do_scroll_y: True
+        Label:
+            id: error_label
+            text: root.error_message
+            color: 0.89, 0.02, 0.16, 1
+            font_size: 12
+            text_size: self.size
+            halign: 'center'
+            valign: 'center'
+            size_hint: 1, None
+            height: max(0, self.parent.height - 28)
+            pos: self.parent.pos
+            opacity: 1 if root.error else 0
 
-            RecycleBoxLayout:
-                orientation: 'vertical'
-                default_size: 0, 43
-                default_size_hint: 1, None
-                size_hint_y: None
-                height: self.minimum_height
+        Label:
+            id: header
+            text: 'Obligations'
+            color: root.border_color
+            bold: True
+            size_hint: 1, None
+            height: 24
+            pos_hint: {'top': 1}
 """)
 
 
