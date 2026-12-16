@@ -32,7 +32,7 @@ DesktopPanel uses the following runtime directories below `/app`:
 ```text
 configuration/
 ├── desktop-panel-config.json
-├── issuelist.json
+├── issuelist.json              # optional, configured through gtd.issuelist.path
 └── obligations.yaml           # optional, configured through gtd.obligations.path
 screenshots/
 ```

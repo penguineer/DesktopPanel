@@ -26,7 +26,8 @@ Builder.load_string("""
             id: issuelist
             conf: root.conf.get("issuelist", {}) if root.conf else {}
             size_hint: None, 1
-            width: 300           
+            width: 300 if root.conf and root.conf.get('issuelist', {}).get('path') else 0
+            opacity: 1 if root.conf and root.conf.get('issuelist', {}).get('path') else 0
 """)
 
 
