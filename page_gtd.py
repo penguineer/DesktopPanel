@@ -45,6 +45,7 @@ class GtdPage(globalcontent.ContentPage):
         # KV adds ObligationList first and IssueList second.
         container = self.ids.gtd_columns
         obligations, issues = reversed(container.children)
+        self._gtd_container = obligations.parent  # real widget, not a weak proxy
         self._gtd_widgets = {"obligations": obligations, "issuelist": issues}
 
         obligations.bind(error=self._on_obligations_error)
@@ -56,7 +57,7 @@ class GtdPage(globalcontent.ContentPage):
             self._sync_widgets()
 
     def _sync_widgets(self):
-        container = self.ids.gtd_columns
+        container = self._gtd_container
         wanted = [self._gtd_widgets[name] for name in configured_widgets(self.conf)]
         if list(reversed(container.children)) == wanted:
             return

@@ -74,7 +74,7 @@ def test_gtd_page_detaches_unconfigured_widgets_and_restores_order():
     container.add_widget(issues)  # The initial KV layout contains both.
 
     page = SimpleNamespace(
-        ids=SimpleNamespace(gtd_columns=container),
+        _gtd_container=container,
         _gtd_widgets={"obligations": obligations, "issuelist": issues},
         conf={},
     )
