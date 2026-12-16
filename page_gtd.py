@@ -1,7 +1,6 @@
 """ Module for page GTD """
 
 from kivy.lang import Builder
-from kivy.clock import Clock
 
 import globalcontent
 
@@ -19,7 +18,9 @@ Builder.load_string("""
         ObligationList:
             id: obligations
             conf: root.conf.get('obligations', {}) if root.conf else {}
-            size_hint_x: 1
+            size_hint_x: 1 if root.conf and root.conf.get('obligations', {}).get('path') else None
+            width: 0 if not root.conf or not root.conf.get('obligations', {}).get('path') else 1
+            opacity: 1 if root.conf and root.conf.get('obligations', {}).get('path') else 0
 
         IssueList:
             id: issuelist

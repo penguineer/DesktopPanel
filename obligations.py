@@ -1,10 +1,9 @@
 """Independent, read-only GTD obligations widget backed by a YAML file."""
 
-from datetime import date, datetime
+from datetime import date
 import re
 
 import yaml
-from kivy import Logger
 from kivy.clock import Clock
 from kivy.lang import Builder
 from kivy.properties import BooleanProperty, ColorProperty, DictProperty, ListProperty, StringProperty
@@ -18,7 +17,6 @@ from timewidget import humanize_duration_millis
 _DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
 _DAY_MILLIS = 24 * 60 * 60 * 1000
 _COLOR_WHITE = [1, 1, 1, 1]
-_COLOR_MUTED = [0.65, 0.69, 0.74, 1]
 _COLOR_OVERDUE = [0.87, 0.65, 0.65, 1]
 
 
@@ -186,6 +184,7 @@ class ObligationList(BoxLayout):
         self._generation += 1
         generation = self._generation
         self._obligations = []
+        self._refresh_entries()
         path = (conf or {}).get("path")
         if not path:
             self._apply_error(None)
