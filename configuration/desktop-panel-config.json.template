@@ -48,6 +48,9 @@
       "issuelist": {
         "label": "<optional label for the issue list>",
         "path": "configuration/issuelist.json"
+      },
+      "obligations": {
+        "path": "configuration/obligations.yaml"
       }
   },
   "system": {

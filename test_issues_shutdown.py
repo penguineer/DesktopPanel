@@ -20,8 +20,10 @@ def test_issue_list_teardown_stops_observer():
 
 def test_gtd_page_tears_down_issue_list():
     issue_list = Mock()
-    page = SimpleNamespace(ids=SimpleNamespace(issuelist=issue_list))
+    obligation_list = Mock()
+    page = SimpleNamespace(ids=SimpleNamespace(issuelist=issue_list, obligations=obligation_list))
 
     GtdPage.teardown(page)
 
     issue_list.teardown.assert_called_once_with()
+    obligation_list.teardown.assert_called_once_with()

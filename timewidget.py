@@ -43,12 +43,20 @@ def parse_iso8601_duration(value) -> float:
     return duration.total_seconds()
 
 
-def humanize_duration_millis(millis, elements=2):
-    """Format milliseconds using the same compact units as HumanizedDurationLabel."""
+def humanize_duration_millis(millis, elements=2, max_unit=None):
+    """Format a duration with compact units, optionally capping the largest unit.
+
+    max_unit is one of s, m, h, d, w, mo or yr.  The default preserves
+    existing callers' output, while a capped duration never uses larger units.
+    """
+    if max_unit is not None and max_unit not in (unit[0] for unit in NAMES):
+        raise ValueError(f"Unknown duration unit: {max_unit!r}")
 
     amount = int(millis / 1000)
     partitions = []
-    for i in range(len(NAMES) - 1, -1, -1):
+    highest = (len(NAMES) - 1 if max_unit is None else
+               next(i for i, unit in enumerate(NAMES) if unit[0] == max_unit))
+    for i in range(highest, -1, -1):
         value = amount // INTERVALS[i]
         name = NAMES[i][1] if value == 0 else NAMES[i][1 % value]
         partitions.append((value, name))

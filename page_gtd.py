@@ -1,11 +1,13 @@
 """ Module for page GTD """
 
 from kivy.lang import Builder
+from kivy.clock import Clock
 
 import globalcontent
 
 Builder.load_string("""
 #:import IssueList issues.IssueList
+#:import ObligationList obligations.ObligationList
 
 <GtdPage>:
     label: 'gtd'
@@ -14,16 +16,32 @@ Builder.load_string("""
     BoxLayout:
         orientation: 'horizontal'
 
-        Label:
-            text: ''
+        ObligationList:
+            id: obligations
+            conf: root.conf.get('obligations', {}) if root.conf else {}
+            size_hint_x: 1
 
         IssueList:
             id: issuelist
             conf: root.conf.get("issuelist", {}) if root.conf else {}
-            size_hint: None, 1           
+            size_hint: None, 1
+            width: 300           
 """)
 
 
 class GtdPage(globalcontent.ContentPage):
+    def on_kv_post(self, _base_widget):
+        self.ids.obligations.bind(error=self._on_obligations_error)
+        self._on_obligations_error(self.ids.obligations, self.ids.obligations.error)
+
+    def _on_obligations_error(self, _widget, error):
+        self.notification = 'Critical' if error else 'None'
+
+    def on_active(self, _instance, active):
+        super().on_active(_instance, active)
+        if active:
+            self.ids.obligations.refresh_dates()
+
     def teardown(self):
         self.ids.issuelist.teardown()
+        self.ids.obligations.teardown()
