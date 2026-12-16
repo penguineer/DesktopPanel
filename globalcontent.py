@@ -605,29 +605,30 @@ Builder.load_string("""
     
     screensaver: screensaver
     
-    canvas:
-        #:set border_spacing 10
-        Color:
-            rgba: self.border_color
-
-        # Vert divider line
-        Line:
-            points: [self.tab_width+2, border_spacing, self.tab_width+2, self.height-border_spacing]
-            width: 1
-            cap: 'none'
-            
-        # Horiz divider line
-        Line:
-            points: 
-                self.tab_width+2+border_spacing, self.height - self.status_height - 2, \
-                self.width-border_spacing, self.height - self.status_height - 2
-            width: 1
-            cap: 'none'
 
     BoxLayout:
         id: main_layout
         orientation: 'horizontal'
         spacing: 5
+
+        canvas.after:
+            #:set border_spacing 10
+            Color:
+                rgba: self.border_color
+
+            # Vert divider line
+            Line:
+                points: [self.tab_width+2, border_spacing, self.tab_width+2, self.height-border_spacing]
+                width: 1
+                cap: 'none'
+                
+            # Horiz divider line
+            Line:
+                points: 
+                    self.tab_width+2+border_spacing, self.height - self.status_height - 2, \
+                    self.width-border_spacing, self.height - self.status_height - 2
+                width: 1
+                cap: 'none'
 
         BoxLayout:
             id: navigation_column
