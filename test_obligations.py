@@ -1,6 +1,6 @@
 """Validation and date rendering of independent YAML obligations."""
 
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 
 import pytest
@@ -52,6 +52,18 @@ def test_calendar_day_differences():
     assert relative_deadline(date(2026, 12, 15), today) == "since 1d"
     assert relative_deadline(date(2026, 12, 6), today) == "since 1w 3d"
     assert relative_deadline(date(2026, 12, 26), today) == "in 1w 3d"
+
+
+@pytest.mark.parametrize("days, expected", [
+    (27, "3w 6d"),
+    (28, "1mo"),
+    (35, "1mo 1w"),
+    (47 * 7 + 6, "11mos 3w"),
+])
+def test_months_after_four_weeks(days, expected):
+    today = date(2026, 12, 16)
+    assert relative_deadline(today + timedelta(days=days), today) == f"in {expected}"
+    assert relative_deadline(today - timedelta(days=days), today) == f"since {expected}"
 
 
 def test_leap_year():

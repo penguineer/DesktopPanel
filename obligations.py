@@ -54,7 +54,8 @@ def relative_deadline(deadline, today):
     days = (deadline - today).days
     if days == 0:
         return "today"
-    text = humanize_duration_millis(abs(days) * _DAY_MILLIS, max_unit="w", trim_trailing_zeros=True)
+    max_unit = "mo" if abs(days) >= 28 else "w"
+    text = humanize_duration_millis(abs(days) * _DAY_MILLIS, max_unit=max_unit, trim_trailing_zeros=True)
     return f"in {text}" if days > 0 else f"since {text}"
 
 
@@ -108,6 +109,9 @@ Builder.load_string("""
             rgba: root.border_color
         Line:
             rounded_rectangle: self.x + 2, self.y + 2, self.width - 4, self.height - 4, 5, 100
+
+        Line:
+            points: root.x + 6, root.top - 28, root.right - 6, root.top - 28
 
     Label:
         text: 'Obligations'
