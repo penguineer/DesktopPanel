@@ -1,6 +1,5 @@
 desktop-panel.cfg
 configuration/desktop-panel-config.json
-configuration/obligations.yaml
 
 __pycache__/
 *.pyc

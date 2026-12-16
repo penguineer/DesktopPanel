@@ -47,7 +47,8 @@ def humanize_duration_millis(millis, elements=2, max_unit=None, trim_trailing_ze
     """Format a duration with compact units, optionally capping the largest unit.
 
     max_unit is one of s, m, h, d, w, mo or yr.  The default preserves
-    existing callers' output, while a capped duration never uses larger units.\n    trim_trailing_zeros suppresses redundant units such as 0h after 1d.
+    existing callers' output, while a capped duration never uses larger units.
+    trim_trailing_zeros suppresses redundant units such as 0h after 1d.
     """
     if max_unit is not None and max_unit not in (unit[0] for unit in NAMES):
         raise ValueError(f"Unknown duration unit: {max_unit!r}")
