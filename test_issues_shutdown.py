@@ -27,3 +27,20 @@ def test_gtd_page_tears_down_issue_list():
 
     issue_list.teardown.assert_called_once_with()
     obligation_list.teardown.assert_called_once_with()
+
+
+import pytest
+
+
+@pytest.mark.parametrize("conf, visible", [
+    (None, False),
+    ({}, False),
+    ({"issuelist": {"label": "GTD"}}, False),
+    ({"issuelist": {"path": ""}}, False),
+    ({"issuelist": {"path": "configuration/issuelist.json"}}, True),
+    ({"obligations": {"path": "configuration/obligations.yaml"}}, False),
+    ({"issuelist": {"path": "a"}, "obligations": {"path": "b"}}, True),
+])
+def test_issue_list_visibility_follows_configuration(conf, visible):
+    # Test the predicate bound by KV without constructing a GUI window.
+    assert GtdPage.issue_list_configured(conf) is visible
