@@ -1,72 +1,21 @@
-""" Module for reloadable JSON files """
+"""JSON adapter for the shared polling file observer."""
 
 import json
-import os
-from typing import Callable, Optional
 
-from watchdog.events import FileSystemEventHandler
-from watchdog.observers.polling import PollingObserver
-
-from kivy import Logger
+from reloadable_file import FileObserver
 
 
-class JsonObserver(FileSystemEventHandler):
-    def __init__(self,
-                 json_path: str,
-                 update_callback: Callable[[json], None],
-                 failed_callback: Optional[Callable[[bool], None]] = None):
-        if not json_path:
-            raise ValueError("JSON file path must be provided!")
+class JsonObserver(FileObserver):
+    """Preserve the existing JSON observer interface and boolean failure signal."""
 
-        self._json_path = os.path.abspath(json_path)
-        self._watch_path = os.path.dirname(self._json_path)
+    def __init__(self, json_path, update_callback, failed_callback=None):
+        def forward_error(error):
+            if failed_callback is not None:
+                failed_callback(error is not None)
 
-        if not update_callback:
-            raise ValueError("Update callback must be provided!")
-        self._update_callback = update_callback
-
-        self._failed_callback = failed_callback
-
-        self._observer = None
-
-    def setup(self):
-        self._observer = PollingObserver()
-        self._observer.schedule(self,
-                                self._watch_path,
-                                recursive=False)
-        try:
-            self._observer.start()
-        except FileNotFoundError as e:
-            self._observer = None
-            raise e
-
-    def teardown(self):
-        if self._observer is not None and self._observer.is_alive():
-            self._observer.stop()
-            self._observer.join()
-
-    def reload(self):
-        try:
-            with open(self._json_path, "r") as f:
-                self._update_callback(json.load(f))
-                if self._failed_callback is not None:
-                    self._failed_callback(False)
-        except FileNotFoundError as e:
-            Logger.warning("Issues: %s", e)
-        except json.decoder.JSONDecodeError as e:
-            if self._failed_callback is not None:
-                self._failed_callback(True)
-            Logger.warning("Issues: %s", e)
-
-    def _reload_if_target(self, event_path: str):
-        if os.path.abspath(event_path) == self._json_path:
-            self.reload()
-
-    def on_modified(self, event):
-        self._reload_if_target(event.src_path)
-
-    def on_created(self, event):
-        self._reload_if_target(event.src_path)
-
-    def on_moved(self, event):
-        self._reload_if_target(event.dest_path)
+        super().__init__(
+            path=json_path,
+            loader=json.load,
+            update_callback=update_callback,
+            failed_callback=forward_error if failed_callback is not None else None,
+        )

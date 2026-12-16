@@ -1,0 +1,6 @@
+# Keep the real data in the externally mounted private configuration directory.
+- title: "Annual tax return"
+  deadline: "2027-01-15"
+
+- title: "Submit documents"
+  deadline: "2027-02-01"
