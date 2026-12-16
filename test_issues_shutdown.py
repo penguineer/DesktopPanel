@@ -107,37 +107,53 @@ def test_gtd_page_detaches_unconfigured_widgets_and_restores_order():
 
 
 def test_gtd_headers_and_error_render_last_without_reordering_layout():
-    from render_order import render_children_last
+    from obligations import ObligationList
 
     class Canvas:
-        def __init__(self, children):
-            self.children = list(children)
+        def __init__(self, names):
+            self.children = list(names)
 
-        def remove(self, canvas):
-            self.children.remove(canvas)
+        def remove(self, child):
+            self.children.remove(child)
 
-        def add(self, canvas):
-            self.children.append(canvas)
+        def add(self, child):
+            self.children.append(child)
 
-    class Widget:
-        def __init__(self, name):
-            self.canvas = name
+    def widget(name):
+        return SimpleNamespace(canvas=name)
 
-    # Simulate Kivy BoxLayout source order: header, error, scrolling content.
-    header, error, scroll = (Widget(name) for name in ("header", "error", "scroll"))
-    parent = SimpleNamespace(
-        children=[scroll, error, header],
-        canvas=Canvas(["header", "error", "scroll"]),
+    # Call the actual widget hooks. Moving only canvases must not reorder
+    # BoxLayout children or alter the existing scrolling behavior.
+    issue_header = widget("header")
+    issue_scroll = widget("scroll")
+    issues = SimpleNamespace(
+        canvas=Canvas(["header", "scroll"]),
+        children=[issue_scroll, issue_header],
+        ids=SimpleNamespace(header=issue_header),
     )
-    render_children_last(parent, error, header)
-    assert parent.canvas.children == ["scroll", "error", "header"]
-    assert parent.children == [scroll, error, header]
+    IssueList.on_kv_post(issues, None)
+    assert issues.canvas.children == ["scroll", "header"]
+    assert issues.children == [issue_scroll, issue_header]
+
+    header, error, scroll = widget("header"), widget("error"), widget("scroll")
+    bind_scroll_view, refresh = Mock(), Mock()
+    scroll_list = SimpleNamespace(bind_scroll_view=bind_scroll_view)
+    obligations = SimpleNamespace(
+        canvas=Canvas(["header", "error", "scroll"]),
+        children=[scroll, error, header],
+        ids=SimpleNamespace(header=header, error_label=error,
+                            scroll_list=scroll_list, rv=scroll),
+        _refresh_entries=refresh,
+    )
+    ObligationList.on_kv_post(obligations, None)
+    assert obligations.canvas.children == ["scroll", "error", "header"]
+    assert obligations.children == [scroll, error, header]
+    bind_scroll_view.assert_called_once_with(scroll)
+    refresh.assert_called_once_with()
 
 
 def test_global_chrome_draws_after_content_without_reordering_layout():
     from globalcontent import GlobalContentArea
-    from render_order import render_children_last
-
     class Canvas:
         def __init__(self, items):
             self.children = list(items)
