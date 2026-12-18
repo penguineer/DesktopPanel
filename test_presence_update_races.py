@@ -4,6 +4,16 @@ These tests use the actual Kivy properties and callbacks without opening a
 network connection. No server writes are performed.
 """
 
+import pytest
+from kivy.base import EventLoop
+
+@pytest.fixture(autouse=True)
+def allow_headless_widgets(monkeypatch):
+    # Widget construction normally requires a Window; these tests exercise
+    # only properties and callbacks, not layout or rendering.
+    monkeypatch.setattr(EventLoop, "ensure_window", lambda: None)
+
+
 from presence_conn import (
     PingTechPresenceReceiver, Presence, PresenceChangeHandler,
     PresenceHistoryFetcher, PresenceSvcCfg, PresenceTracker,
