@@ -213,3 +213,48 @@ def test_post_publisher_reports_confirmed_timestamp(monkeypatch):
     requests[0]["on_success"](None, {"status": "present",
                                      "timestamp": "2026-01-01T10:00:00"})
     assert successes == [(5, "2026-01-01T10:00:00")]
+
+
+def test_stale_get_during_pending_post_does_not_republish(monkeypatch):
+    """Exercise the real receiver and publisher callback wiring together."""
+    import presence_conn
+
+    requests = []
+    monkeypatch.setattr(presence_conn, "UrlRequest",
+                        lambda **kwargs: requests.append(kwargs))
+
+    cfg = PresenceSvcCfg("https://example.test/v0", "alice", "token")
+    receiver = PingTechPresenceReceiver()
+    receiver.svc_conf = cfg
+    receiver.handle_self = "alice"
+    receiver.contacts = {"alice": object()}
+
+    http = presence_conn.PingTechPresenceUpdater()
+    http.svc_conf = cfg
+    mqtt = RecordingPublisher()
+    handler = PresenceChangeHandler()
+    handler.publishers = [http, mqtt]
+    handler.bind(post_pending=receiver.setter("post_pending"))
+    handler.bind(observation_epoch=receiver.setter("observation_epoch"))
+    http.confirmation_callback = handler.confirm_post
+    http.failure_callback = handler.fail_post
+
+    receiver.receive_status()
+    assert len(requests) == 1
+    handler.post_status("present")
+    assert len(requests) == 2  # one GET, one POST
+    assert requests[1]["method"] == "POST"
+    assert mqtt.calls == [("present", 1)]
+
+    requests[0]["on_success"](None, {"entries": [
+        {"handle": "alice", "status": "away",
+         "timestamp": "2026-01-01T09:00:00"}]})
+    assert receiver.active_presence is None
+    assert len(requests) == 2  # stale GET cannot initiate another POST
+    assert len(mqtt.calls) == 1
+
+    requests[1]["on_success"](None, {
+        "status": "present", "timestamp": "2026-01-01T10:00:00"})
+    assert not handler.post_pending
+    assert handler.requested_status is None
+    assert len(mqtt.calls) == 1
