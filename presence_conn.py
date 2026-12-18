@@ -337,8 +337,9 @@ class PingTechPresenceReceiver(Widget):
         self.bind(refresh_interval=self._on_refresh_interval)
 
     def __del__(self):
-        if self.refresh_clock:
-            self.refresh_clock.cancel()
+        clock = getattr(self, 'refresh_clock', None)
+        if clock:
+            clock.cancel()
 
     def _on_refresh_interval(self, _instance, _value):
         if self.refresh_clock:
