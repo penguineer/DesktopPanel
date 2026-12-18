@@ -683,7 +683,8 @@ Builder.load_string("""
     PingTechPresenceUpdater:
         id: pingtech_presence        
         svc_conf: root.presence_svc_cfg
-        retrieval_trigger: presence_receiver.receive_status
+        confirmation_callback: change_handler.confirm_post
+        failure_callback: change_handler.fail_post
         
     PingTechPresenceReceiver:
         id: presence_receiver        
@@ -691,22 +692,28 @@ Builder.load_string("""
         contacts: root.contacts
         handle_self: root.handle_self
         refresh_interval: root.conf.get("refresh-interval", 0) if root.conf else 0
+        observation_epoch: change_handler.observation_epoch
+        post_pending: change_handler.post_pending
         
     PresenceChangeHandler:
         id: change_handler
         publishers: [pingtech_presence, mqtt_presence]
-        active_presence: presence_receiver.active_presence
-        repost_timeout: 5 #  repost timeout [s] to fix race conditions with multiple clients
+        retrieval_trigger: presence_receiver.receive_status
+        history_trigger: history_fetcher.fetch_history
 
     PresenceTracker:
         id: presence_tracker
         active_presence: presence_receiver.active_presence
-        requested_status: change_handler.requested_status
+        requested_event: change_handler.requested_event
+        confirmed_event: change_handler.confirmed_event
+        failed_event: change_handler.failed_event
 
     PresenceHistoryFetcher:
         id: history_fetcher
         svc_conf: root.presence_svc_cfg
         count: root.history_count
+        observation_epoch: change_handler.observation_epoch
+        post_pending: change_handler.post_pending
 """)
 
 
@@ -765,7 +772,7 @@ class PresenceTrayWidget(RelativeLayout):
         tracker = self.ids.presence_tracker
         if tracker.has_optimistic_entry:
             return
-        tracker.tracked_entries = entries
+        tracker.seed_from_history(entries)
 
     def on_touch_down(self, touch):
         if self.collide_point(*touch.pos):
@@ -797,7 +804,6 @@ class PresenceTrayWidget(RelativeLayout):
 
         page.requested_status = self.ids.change_handler.requested_status
         self.ids.change_handler.bind(requested_status=page.setter('requested_status'))
-        page.bind(requested_status=self.ids.change_handler.setter('requested_status'))
 
         page.active_presence = self.active_presence
         self.bind(active_presence=page.setter('active_presence'))
