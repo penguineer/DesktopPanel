@@ -1,9 +1,18 @@
 """ Pytest tests for the influxdb module """
 
+from datetime import datetime, timezone
 import threading
 import pytest
 
-from influxdb import InfluxDbConfiguration, InfluxDbConnector, HEALTH_CHECK_INTERVAL
+from influxdb import (
+    InfluxDbConfiguration,
+    InfluxDbConnector,
+    HEALTH_CHECK_INTERVAL,
+    build_power_flux_query,
+    build_power_sql_query,
+    normalize_flux_tables,
+    normalize_sql_rows,
+)
 
 
 class TestInfluxDbConfiguration:
@@ -87,6 +96,64 @@ class TestInfluxDbConfiguration:
         with pytest.raises(ValueError) as e:
             InfluxDbConfiguration(url="http://localhost:8086", token="t", org=None)
         assert "org must be provided" in str(e.value)
+
+    def test_default_version_is_2(self):
+        influx_cfg = InfluxDbConfiguration(url="http://localhost:8086", token="t", org="o")
+        assert influx_cfg.version() == 2
+        assert influx_cfg.database() is None
+
+    def test_v3_config_from_json_requires_database_not_org(self):
+        cfg = {
+            "influxdb": {
+                "version": 3,
+                "url": "http://localhost:8181",
+                "token": "v3-token",
+                "database": "home_power",
+            }
+        }
+        influx_cfg = InfluxDbConfiguration.from_json_cfg(cfg)
+        assert influx_cfg.version() == 3
+        assert influx_cfg.url() == "http://localhost:8181"
+        assert influx_cfg.token() == "v3-token"
+        assert influx_cfg.org() is None
+        assert influx_cfg.database() == "home_power"
+
+    def test_v3_config_accepts_string_version(self):
+        cfg = {
+            "influxdb": {
+                "version": "3",
+                "url": "http://localhost:8181",
+                "token": "v3-token",
+                "database": "home_power",
+            }
+        }
+        influx_cfg = InfluxDbConfiguration.from_json_cfg(cfg)
+        assert influx_cfg.version() == 3
+
+    def test_v3_config_missing_database_raises(self):
+        cfg = {
+            "influxdb": {
+                "version": 3,
+                "url": "http://localhost:8181",
+                "token": "v3-token",
+            }
+        }
+        with pytest.raises(ValueError) as e:
+            InfluxDbConfiguration.from_json_cfg(cfg)
+        assert "database must be provided" in str(e.value)
+
+    def test_unsupported_version_raises(self):
+        cfg = {
+            "influxdb": {
+                "version": 4,
+                "url": "http://localhost:8181",
+                "token": "t",
+                "database": "db",
+            }
+        }
+        with pytest.raises(ValueError) as e:
+            InfluxDbConfiguration.from_json_cfg(cfg)
+        assert "Unsupported InfluxDB version" in str(e.value)
 
 
 # ---------------------------------------------------------------------------
@@ -397,3 +464,267 @@ class TestInfluxDbConnectorQueryIconUpdate:
 
         for t in spawned:
             t.join(timeout=5)
+
+
+class _FakeFluxRecord:
+    def __init__(self, t, v):
+        self._t = t
+        self._v = v
+
+    def get_time(self):
+        return self._t
+
+    def get_value(self):
+        return self._v
+
+
+class _FakeFluxTable:
+    def __init__(self, records):
+        self.records = records
+
+
+class _FakeHttpResponse:
+    def __init__(self, json_data=None, text="", status_error=None):
+        self._json_data = json_data
+        self.text = text
+        self._status_error = status_error
+
+    def raise_for_status(self):
+        if self._status_error is not None:
+            raise self._status_error
+
+    def json(self):
+        if self._json_data is None:
+            raise ValueError("No JSON body")
+        return self._json_data
+
+
+class _FakeSession:
+    def __init__(self, post_response=None, get_response=None):
+        self._post_response = post_response
+        self._get_response = get_response
+        self.post_calls = []
+        self.get_calls = []
+        self.closed = False
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.post_calls.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
+        return self._post_response
+
+    def get(self, url, headers=None, timeout=None):
+        self.get_calls.append({"url": url, "headers": headers, "timeout": timeout})
+        return self._get_response
+
+    def close(self):
+        self.closed = True
+
+
+class TestPowerHistoryQueriesAndNormalization:
+    def test_build_power_sql_query_structure(self):
+        q = build_power_sql_query("power_data", "total_wmin", 10, 300, 2)
+        lines = q.splitlines()
+        assert lines[0] == 'SELECT "time", "total_wmin"'
+        assert lines[1] == 'FROM "power_data"'
+        assert lines[2] == "WHERE \"time\" >= now() - INTERVAL '3600 seconds'"
+        assert lines[3] == 'ORDER BY "time" ASC'
+
+    def test_build_power_sql_query_escapes_identifiers(self):
+        q = build_power_sql_query('my"table', 'my"field', 1, "60", 0)
+        assert 'SELECT "time", "my""field"' in q
+        assert 'FROM "my""table"' in q
+        assert "INTERVAL '60 seconds'" in q
+
+    def test_normalize_flux_tables_matches_sql_rows(self):
+        t1 = datetime(2026, 9, 14, 12, 0, 0, tzinfo=timezone.utc)
+        t2 = datetime(2026, 9, 14, 12, 5, 0, tzinfo=timezone.utc)
+        flux_tables = [
+            _FakeFluxTable([
+                _FakeFluxRecord(t2, 200),
+                _FakeFluxRecord(None, 999),
+                _FakeFluxRecord(t1, None),
+                _FakeFluxRecord(t1, 100),
+            ])
+        ]
+        sql_rows = [
+            {"time": "2026-09-14T12:05:00Z", "energy": 200},
+            {"time": None, "energy": 999},
+            {"time": "2026-09-14T12:00:00", "energy": None},
+            {"time": "2026-09-14T12:00:00", "energy": 100},
+        ]
+        assert normalize_flux_tables(flux_tables) == normalize_sql_rows(sql_rows, "energy")
+        assert normalize_sql_rows(sql_rows, "energy") == [
+            (t1.timestamp(), 100.0),
+            (t2.timestamp(), 200.0),
+        ]
+
+
+class TestInfluxDbV3Connector:
+    def _run_and_flush(self, mock_clock, fn):
+        spawned = []
+        orig_start = threading.Thread.start
+
+        def patched_start(self_thread):
+            orig_start(self_thread)
+            spawned.append(self_thread)
+
+        threading.Thread.start = patched_start
+        try:
+            fn()
+        finally:
+            threading.Thread.start = orig_start
+
+        for t in spawned:
+            t.join(timeout=5)
+        for cb, _delay, _evt in mock_clock.once_calls:
+            cb(0)
+
+    def test_v3_setup_uses_session_and_health_endpoint(self, monkeypatch):
+        import influxdb as influxdb_module
+
+        mock_clock = _MockClock()
+        fake_session = _FakeSession(get_response=_FakeHttpResponse(text="OK"))
+        monkeypatch.setattr(influxdb_module, "Clock", mock_clock)
+        monkeypatch.setattr(influxdb_module.requests, "Session", lambda: fake_session)
+
+        def fail_v2_client(**kwargs):
+            raise AssertionError("InfluxDBClient must not be instantiated for v3")
+
+        monkeypatch.setattr(influxdb_module, "InfluxDBClient", fail_v2_client)
+
+        cfg = InfluxDbConfiguration(
+            url="http://localhost:8181/",
+            token="v3-secret",
+            version=3,
+            database="powerdb",
+        )
+        connector = InfluxDbConnector(cfg)
+        tray = _FakeTrayIcon()
+        connector.update_tray_icon(tray)
+
+        self._run_and_flush(mock_clock, connector.setup)
+
+        assert len(fake_session.get_calls) == 1
+        assert fake_session.get_calls[0]["url"] == "http://localhost:8181/health"
+        assert fake_session.get_calls[0]["headers"] == {"Authorization": "Bearer v3-secret"}
+        assert tray.icon_color == influxdb_module._Colors.COLOR_GREEN
+
+        connector.teardown()
+        assert fake_session.closed
+
+    def test_v3_query_power_history_executes_sql_and_normalizes(self, monkeypatch):
+        import influxdb as influxdb_module
+
+        mock_clock = _MockClock()
+        rows = [
+            {"time": "2026-09-14T12:00:00Z", "wmin": 100.0},
+            {"time": "2026-09-14T12:05:00Z", "wmin": 250.0},
+        ]
+        fake_session = _FakeSession(post_response=_FakeHttpResponse(json_data=rows))
+        monkeypatch.setattr(influxdb_module, "Clock", mock_clock)
+
+        cfg = InfluxDbConfiguration(
+            url="http://localhost:8181",
+            token="v3-secret",
+            version=3,
+            database="powerdb",
+        )
+        connector = InfluxDbConnector(cfg)
+        connector._session = fake_session
+        tray = _FakeTrayIcon()
+        connector.update_tray_icon(tray)
+
+        received = []
+        self._run_and_flush(
+            mock_clock,
+            lambda: connector.query_power_history(
+                bucket=None,
+                measurement="shelly",
+                field="wmin",
+                n_bars=10,
+                bar_duration=300,
+                n_buffer=2,
+                callback=received.append,
+            ),
+        )
+
+        assert len(fake_session.post_calls) == 1
+        call = fake_session.post_calls[0]
+        assert call["url"] == "http://localhost:8181/api/v3/query_sql"
+        assert call["headers"] == {"Authorization": "Bearer v3-secret"}
+        assert call["json"]["db"] == "powerdb"
+        assert call["json"]["format"] == "json"
+        assert call["json"]["q"] == build_power_sql_query("shelly", "wmin", 10, 300, 2)
+        assert tray.icon_color == influxdb_module._Colors.COLOR_GREEN
+        assert len(received) == 1
+        assert received[0] == normalize_sql_rows(rows, "wmin")
+
+    def test_v2_query_power_history_executes_flux_and_normalizes(self, monkeypatch):
+        import influxdb as influxdb_module
+
+        mock_clock = _MockClock()
+        t1 = datetime(2026, 9, 14, 12, 0, 0, tzinfo=timezone.utc)
+        t2 = datetime(2026, 9, 14, 12, 5, 0, tzinfo=timezone.utc)
+        tables = [_FakeFluxTable([_FakeFluxRecord(t1, 100.0), _FakeFluxRecord(t2, 250.0)])]
+        captured_queries = []
+
+        class _CapturingQueryApi:
+            def query(self, flux_query, org=None):
+                captured_queries.append((flux_query, org))
+                return tables
+
+        class _CapturingClient(_FakeInfluxDBClient):
+            def query_api(self):
+                return _CapturingQueryApi()
+
+        monkeypatch.setattr(influxdb_module, "Clock", mock_clock)
+        cfg = InfluxDbConfiguration(url="http://localhost:8086", token="t", org="myorg", bucket="mybucket")
+        connector = InfluxDbConnector(cfg)
+        connector._client = _CapturingClient()
+
+        received = []
+        self._run_and_flush(
+            mock_clock,
+            lambda: connector.query_power_history(
+                bucket="mybucket",
+                measurement="shelly",
+                field="wmin",
+                n_bars=10,
+                bar_duration=300,
+                n_buffer=2,
+                callback=received.append,
+            ),
+        )
+
+        assert len(captured_queries) == 1
+        flux_query, org = captured_queries[0]
+        assert org == "myorg"
+        assert flux_query == build_power_flux_query("mybucket", "shelly", "wmin", 10, 300, 2)
+        assert received == [[(t1.timestamp(), 100.0), (t2.timestamp(), 250.0)]]
+
+    def test_v3_sql_error_sets_red_icon_and_invokes_error_callback(self, monkeypatch):
+        import influxdb as influxdb_module
+
+        mock_clock = _MockClock()
+        err = RuntimeError("SQL endpoint failed")
+        fake_session = _FakeSession(post_response=_FakeHttpResponse(status_error=err))
+        monkeypatch.setattr(influxdb_module, "Clock", mock_clock)
+
+        cfg = InfluxDbConfiguration(
+            url="http://localhost:8181",
+            token="v3-secret",
+            version=3,
+            database="powerdb",
+        )
+        connector = InfluxDbConnector(cfg)
+        connector._session = fake_session
+        tray = _FakeTrayIcon()
+        connector.update_tray_icon(tray)
+
+        errors = []
+        self._run_and_flush(
+            mock_clock,
+            lambda: connector.query_sql("SELECT 1", callback=lambda r: None, error_callback=errors.append),
+        )
+
+        assert tray.icon_color == influxdb_module._Colors.COLOR_RED
+        assert errors == [err]

@@ -271,3 +271,89 @@ class TestBuildPowerFluxQuery:
         assert '|> range(start: -600s)' in q_no_buf   # 10*60
         assert '|> range(start: -720s)' in q_buf      # 12*60
 
+
+class TestPowerHistoryGraphBackendIsolation:
+    def _make_stub_graph(self, conf, width=121, widget=None):
+        from types import SimpleNamespace
+        from power import PowerHistoryGraph
+
+        stub = SimpleNamespace(
+            conf=conf,
+            influxdb_widget=widget,
+            width=width,
+            BAR_WIDTH=PowerHistoryGraph.BAR_WIDTH,
+            FRAME_BORDER=PowerHistoryGraph.FRAME_BORDER,
+            _QUERY_BUFFER_BARS=PowerHistoryGraph._QUERY_BUFFER_BARS,
+            _bars=[],
+            _max_value=None,
+        )
+        stub._bar_params = lambda: PowerHistoryGraph._bar_params(stub)
+        stub._on_data = lambda points: PowerHistoryGraph._on_data(stub, points)
+        stub._on_query_error = lambda e: PowerHistoryGraph._on_query_error(stub, e)
+        return stub
+
+    def test_query_influx_delegates_to_query_power_history(self):
+        from power import PowerHistoryGraph
+
+        calls = []
+
+        class _FakeInfluxWidget:
+            def query_power_history(self, bucket, measurement, field, n_bars,
+                                    bar_duration, n_buffer, callback,
+                                    error_callback=None, database=None):
+                calls.append({
+                    "bucket": bucket,
+                    "database": database,
+                    "measurement": measurement,
+                    "field": field,
+                    "n_bars": n_bars,
+                    "bar_duration": bar_duration,
+                    "n_buffer": n_buffer,
+                    "callback": callback,
+                    "error_callback": error_callback,
+                })
+
+        graph = self._make_stub_graph(
+            conf={
+                "database": "powerdb",
+                "measurement": "shelly",
+                "field": "wmin",
+                "display_duration": "PT1H",
+                "bar_duration": "PT5M",
+            },
+            width=121,
+            widget=_FakeInfluxWidget(),
+        )
+        PowerHistoryGraph._query_influx(graph)
+
+        assert len(calls) == 1
+        call = calls[0]
+        assert call["database"] == "powerdb"
+        assert call["bucket"] is None
+        assert call["measurement"] == "shelly"
+        assert call["field"] == "wmin"
+        assert call["n_bars"] == 12
+        assert call["bar_duration"] == 300.0
+        assert call["n_buffer"] == PowerHistoryGraph._QUERY_BUFFER_BARS
+
+    def test_on_data_accepts_normalized_timestamp_value_pairs(self):
+        import time
+        from power import PowerHistoryGraph
+
+        graph = self._make_stub_graph(
+            conf={
+                "measurement": "shelly",
+                "field": "wmin",
+                "bar_duration": 300,
+            },
+            width=91,
+        )
+        now = time.time()
+        # 1000 Wmin over 300 s = 200 W average in the newest bar
+        PowerHistoryGraph._on_data(graph, [(now - 300, 0.0), (now, 1000.0)])
+
+        assert graph._max_value is not None
+        assert abs(graph._max_value - 200.0) < 1.0
+        assert len(graph._bars) == 10
+        assert graph._bars[-1] == pytest.approx(1.0)
+
