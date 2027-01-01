@@ -12,6 +12,8 @@ from kivy.properties import ObjectProperty, DictProperty, NumericProperty, ListP
 from kivy.uix.label import Label
 from kivy.uix.relativelayout import RelativeLayout
 
+from influxdb import build_power_flux_query
+
 
 class Colors:
     # Base color definitions
@@ -231,29 +233,6 @@ def compute_bar_layout(available_px, display_duration_s=None, bar_duration_s=300
     return n_bars, float(bar_duration_s), slot_w, bar_w
 
 
-def build_power_flux_query(bucket, measurement, field, n_bars, bar_duration,
-                           n_buffer):
-    """Build the Flux query string for power history data.
-
-    :param bucket: InfluxDB bucket name.
-    :param measurement: InfluxDB measurement name.
-    :param field: InfluxDB field name holding cumulative energy values.
-    :param n_bars: Number of bars to cover.
-    :param bar_duration: Duration of each bar in seconds (int or numeric string).
-    :param n_buffer: Extra bars to fetch beyond *n_bars* for boundary accuracy.
-    :return: Flux query string.
-    """
-    time_range = (n_bars + n_buffer) * int(bar_duration)
-    lines = [
-        f'from(bucket: "{bucket}")',
-        f'  |> range(start: -{time_range}s)',
-        f'  |> filter(fn: (r) => r._measurement == "{measurement}")',
-        f'  |> filter(fn: (r) => r._field == "{field}")',
-        f'  |> sort(columns: ["_time"])',
-    ]
-    return '\n'.join(lines)
-
-
 class PowerHistoryGraph(RelativeLayout):
     """Bar chart showing power consumption history from InfluxDB.
 
@@ -265,7 +244,9 @@ class PowerHistoryGraph(RelativeLayout):
     Configuration keys (``conf`` dict):
 
     ``bucket``
-        InfluxDB bucket name (required).
+        InfluxDB 2 bucket name (optional fallback for InfluxDB 3 database).
+    ``database``
+        InfluxDB 3 database name (optional; defaults to connector config).
     ``measurement``
         InfluxDB measurement name (required).
     ``field``
@@ -388,32 +369,31 @@ class PowerHistoryGraph(RelativeLayout):
             return
 
         bucket = self.conf.get("bucket", None)
+        database = self.conf.get("database", None)
         measurement = self.conf.get("measurement", None)
         field = self.conf.get("field", None)
-        if not bucket or not measurement or not field:
-            Logger.warning("PowerGraph: 'bucket', 'measurement' and 'field' must be configured")
+        if not measurement or not field:
+            Logger.warning("PowerGraph: 'measurement' and 'field' must be configured")
             return
 
         n, bar_duration, _, _ = self._bar_params()
         if n <= 0:
             return
 
-        flux_query = build_power_flux_query(
-            bucket, measurement, field, n, bar_duration, self._QUERY_BUFFER_BARS)
+        self.influxdb_widget.query_power_history(
+            bucket,
+            measurement,
+            field,
+            n,
+            bar_duration,
+            self._QUERY_BUFFER_BARS,
+            self._on_data,
+            self._on_query_error,
+            database=database,
+        )
 
-        self.influxdb_widget.query(
-            flux_query, self._on_data, self._on_query_error)
-
-    def _on_data(self, tables):
-        points = []
-        for table in tables:
-            for record in table.records:
-                t = record.get_time()
-                v = record.get_value()
-                if t is not None and v is not None:
-                    points.append((t.timestamp(), float(v)))
-
-        points.sort(key=lambda p: p[0])
+    def _on_data(self, points):
+        points = sorted(points, key=lambda p: p[0])
 
         if len(points) < 2:
             self._bars = []
